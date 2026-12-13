@@ -1,5 +1,7 @@
 package com.hirehearsal.user;
 
+import com.hirehearsal.assessment.AssessmentDtos.AssessmentSummary;
+import com.hirehearsal.assessment.AssessmentService;
 import com.hirehearsal.interview.InterviewService;
 import com.hirehearsal.interview.dto.InterviewResponses.InterviewSummary;
 import com.hirehearsal.interview.dto.InterviewResponses.PageView;
@@ -34,11 +36,14 @@ public class AccountController {
     private final UserService users;
     private final InterviewService interviews;
     private final ProgressService progress;
+    private final AssessmentService assessments;
 
-    public AccountController(UserService users, InterviewService interviews, ProgressService progress) {
+    public AccountController(UserService users, InterviewService interviews, ProgressService progress,
+                             AssessmentService assessments) {
         this.users = users;
         this.interviews = interviews;
         this.progress = progress;
+        this.assessments = assessments;
     }
 
     @GetMapping
@@ -60,10 +65,19 @@ public class AccountController {
         return interviews.listForUser(CurrentUser.id(), page, size);
     }
 
+    @GetMapping("/assessments")
+    @Operation(summary = "Submitted mock tests, newest first")
+    public PageView<AssessmentSummary> assessments(@RequestParam(defaultValue = "0") int page,
+                                                   @RequestParam(defaultValue = "20") int size) {
+        return assessments.listForUser(CurrentUser.id(), page, size);
+    }
+
     @PostMapping("/claim")
-    @Operation(summary = "Attach guest interviews to this account")
+    @Operation(summary = "Attach guest interviews and mock tests to this account")
     public ClaimResponse claim(@Valid @RequestBody ClaimRequest request) {
-        return new ClaimResponse(interviews.claim(CurrentUser.id(), request.interviewIds()));
+        String userId = CurrentUser.id();
+        return new ClaimResponse(interviews.claim(userId, request.interviewIds())
+                + assessments.claim(userId, request.assessmentIds()));
     }
 
     @GetMapping("/progress")

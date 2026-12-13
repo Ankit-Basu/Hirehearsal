@@ -36,7 +36,8 @@ public final class UserDtos {
             @Min(1) @Max(21) Integer weeklyGoal) {
     }
 
-    public record ClaimRequest(@NotNull @Size(max = 100) List<@NotBlank @Size(max = 36) String> interviewIds) {
+    public record ClaimRequest(@NotNull @Size(max = 100) List<@NotBlank @Size(max = 36) String> interviewIds,
+                               @Size(max = 100) List<@NotBlank @Size(max = 36) String> assessmentIds) {
     }
 
     public record ClaimResponse(int claimed) {

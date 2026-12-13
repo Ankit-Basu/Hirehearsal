@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { BarChart3, BookOpen, Home, Mic, SlidersHorizontal } from 'lucide-react';
+import { BarChart3, BookOpen, Home, ListChecks, Mic, SlidersHorizontal } from 'lucide-react';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/lib/auth';
@@ -15,6 +15,7 @@ import { Logo } from './Logo';
 const LINKS = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/start', label: 'Practise', icon: Mic },
+  { href: '/tests', label: 'Tests', icon: ListChecks },
   { href: '/library', label: 'Questions', icon: BookOpen },
   { href: '/dashboard', label: 'Progress', icon: BarChart3 },
 ];

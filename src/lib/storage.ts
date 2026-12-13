@@ -10,6 +10,11 @@ export const KEYS = {
   history: 'hh:history',
   interviews: 'hh:interviews',
   lastSetup: 'hh:last-setup',
+  tests: 'hh:tests',
+  testHistory: 'hh:test-history',
+  testSetup: 'hh:test-setup',
+  /** Prefix: one in-progress answer sheet per test id. */
+  testDraft: 'hh:test-draft:',
 } as const;
 
 export function readJson<T>(key: string, fallback: T): T {

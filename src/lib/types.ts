@@ -250,3 +250,100 @@ export interface ApiStatus {
   keysAvailable: number;
   time: string;
 }
+
+// ── Mock tests (timed multiple-choice) ─────────────────────────────────
+
+export type AssessmentStatus = 'in_progress' | 'submitted';
+export type McqDifficulty = 'foundation' | 'core' | 'stretch';
+
+export interface StartAssessmentRequest {
+  /** Section ids; empty means every section. */
+  sections: string[];
+  questionCount: number;
+  durationMinutes?: number;
+  negativeMarking: boolean;
+}
+
+export interface AnswerEntry {
+  position: number;
+  chosenIndex: number | null;
+  flagged: boolean;
+  timeSpentSeconds: number;
+}
+
+export interface SectionRef {
+  id: string;
+  label: string;
+}
+
+export interface PaperQuestion {
+  position: number;
+  section: string;
+  topic: string;
+  difficulty: McqDifficulty;
+  prompt: string;
+  options: string[];
+}
+
+export interface SectionScore {
+  id: string;
+  label: string;
+  total: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  score: number;
+  accuracy: number;
+}
+
+export interface ReviewItem {
+  position: number;
+  chosenIndex: number | null;
+  answerIndex: number;
+  correct: boolean;
+  flagged: boolean;
+  timeSpentSeconds: number;
+  explanation: string | null;
+}
+
+export interface AssessmentResult {
+  submittedAt: string;
+  timeTakenSeconds: number;
+  timedOut: boolean;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  score: number;
+  maxScore: number;
+  percent: number;
+  accuracy: number;
+  band: string;
+  sections: SectionScore[];
+  weakTopics: string[];
+  review: ReviewItem[];
+}
+
+export interface AssessmentView {
+  id: string;
+  status: AssessmentStatus;
+  sections: SectionRef[];
+  questionCount: number;
+  durationSeconds: number;
+  negativeMarking: boolean;
+  createdAt: string;
+  deadline: string;
+  remainingSeconds: number;
+  questions: PaperQuestion[];
+  result: AssessmentResult | null;
+}
+
+export interface AssessmentSummary {
+  id: string;
+  submittedAt: string;
+  sections: SectionRef[];
+  questionCount: number;
+  score: number;
+  maxScore: number;
+  percent: number;
+  band: string;
+}

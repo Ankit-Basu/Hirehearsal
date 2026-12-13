@@ -1,14 +1,18 @@
 import type {
+  AnswerEntry,
   AnswerResult,
+  AssessmentView,
   AnswerSubmission,
   FinishRequest,
   HintResult,
   InterviewStarted,
   Scorecard,
+  StartAssessmentRequest,
   StartInterviewRequest,
 } from '@/lib/types';
 import { ApiError } from './client';
 import { isLocalId, local } from './local';
+import { localTests } from './local-tests';
 import { remote } from './remote';
 
 export { ApiError } from './client';
@@ -51,5 +55,27 @@ export const api = {
 
   scorecard(ctx: ApiContext, id: string): Promise<Scorecard> {
     return isLocalId(id) ? local.scorecard(id) : remote.scorecard(id, ctx.token);
+  },
+
+  async startTest(ctx: ApiContext, request: StartAssessmentRequest): Promise<AssessmentView> {
+    if (!ctx.online) {
+      return localTests.start(request);
+    }
+    try {
+      return await remote.startTest(request, ctx.token);
+    } catch (error) {
+      if (error instanceof ApiError && error.isOffline) {
+        return localTests.start(request);
+      }
+      throw error;
+    }
+  },
+
+  test(ctx: ApiContext, id: string): Promise<AssessmentView> {
+    return isLocalId(id) ? localTests.get(id) : remote.test(id, ctx.token);
+  },
+
+  submitTest(ctx: ApiContext, id: string, answers: AnswerEntry[]): Promise<AssessmentView> {
+    return isLocalId(id) ? localTests.submit(id, answers) : remote.submitTest(id, answers, ctx.token);
   },
 };

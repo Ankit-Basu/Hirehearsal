@@ -14,7 +14,7 @@ and the two things to fix next.
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Groq](https://img.shields.io/badge/LLM-Groq-F55036?style=flat-square)](https://groq.com/)
-[![Tests](https://img.shields.io/badge/tests-36_passing-6ff0c6?style=flat-square)](#testing)
+[![Tests](https://img.shields.io/badge/tests-46_passing-6ff0c6?style=flat-square)](#testing)
 
 <img src="docs/screenshots/landing.jpg" alt="Hirehearsal landing page" width="100%">
 
@@ -41,10 +41,11 @@ and depth**.
 | **Honest scoring** | Every answer is scored 0-10 on substance, clarity and depth, with one actionable tip and an outline of what a strong answer covers. |
 | **Speaking analytics** | Words per minute and filler words measured from your own answers, compared against a comfortable 110-165 wpm band. |
 | **Scorecards** | Overall band, rubric averages, highlights, focus areas, full transcript, share link, Markdown export and print/PDF. |
+| **Mock tests** | Timed placement-style MCQ tests across quantitative aptitude, logical reasoning, verbal ability and technical MCQs, with optional negative marking, a question palette, flags, keyboard shortcuts and autosave. Results break down by section, list weak topics, show every answer with its explanation, and Ora gives a spoken debrief that points you to the interview topic to practise next. |
 | **Retry drills** | Send your weakest answers straight back into a short drill of exactly those questions. |
 | **Progress** | Readiness score (0-100, weighted to recent interviews), practice streak, weekly goal, score trend and per-round readiness. |
 | **Accounts, optional** | Practise as a guest, then create an account and your guest interviews are claimed into your history. |
-| **Never blocked** | No API key or no network? A deterministic rule-based interviewer and a 126-question bank take over, in the browser if necessary. |
+| **Never blocked** | No API key or no network? A deterministic rule-based interviewer and a 126-question bank take over, in the browser if necessary. Mock tests also run and mark fully offline. |
 
 ## Screenshots
 
@@ -72,6 +73,7 @@ and depth**.
 │  /             landing          /room/[id]       live interview room          │
 │  /start        setup wizard     /scorecard/[id]  scorecard + reflection       │
 │  /library      question bank    /dashboard       readiness, streak, trends    │
+│  /tests        mock test setup  /tests/[id]      timed MCQ test + result      │
 │                                                                              │
 │  lib/api  ── picks a transport ─┬─ remote  → fetch /api/*                     │
 │                                 └─ local   → offline engine (localStorage)    │
@@ -90,6 +92,7 @@ and depth**.
 │                ├── LlmCoach  → PromptLibrary → OpenAiCompatibleGateway        │
 │                │                                 └── LlmKeyPool (rotation)    │
 │                └── HeuristicCoach + QuestionBank + AnswerAnalyzer  (fallback) │
+│  assessment/ timed MCQ tests: McqBank picker, marking, negative marking       │
 │  progress/   readiness, streaks, weekly goal     insights/ community stats    │
 │  web/        RFC 9457 problem responses                                       │
 │                                                                              │
@@ -109,7 +112,9 @@ Scoring runs through the same rules whether or not a model is available:
   connectors, examples, signposting, filler ratio and (for HR rounds) STAR coverage.
 
 Both read [`shared/question-bank.json`](shared/question-bank.json), which holds the 126-question bank,
-the coaching copy and the scoring lexicon. `backend/.../coach/*.java` and `src/lib/engine/*.ts` are
+the coaching copy and the scoring lexicon. Mock tests work the same way: the 74-question
+[`shared/mcq-bank.json`](shared/mcq-bank.json) is marked by `AssessmentService.java` on the API and by
+`src/lib/engine/mcq.ts` in the browser, with identical rules. `backend/.../coach/*.java` and `src/lib/engine/*.ts` are
 deliberate mirrors of each other, so an interview taken offline in the browser is scored exactly like
 one scored by the API.
 
@@ -137,7 +142,7 @@ one scored by the API.
 | AI | Groq OpenAI-compatible chat completions, `openai/gpt-oss-120b` by default, JSON mode |
 | Data | H2 file database in development, PostgreSQL in production |
 | Ops | springdoc OpenAPI / Swagger UI, Actuator health probes, Docker, RFC 9457 problem details |
-| Tests | JUnit 5, AssertJ, MockMvc — 36 unit and integration tests |
+| Tests | JUnit 5, AssertJ, MockMvc — 46 unit and integration tests |
 
 ## Running it locally
 
@@ -175,7 +180,7 @@ Open **http://localhost:3000**. In development, `/api/*` is proxied to `http://l
 ### Testing
 
 ```bash
-cd backend && mvn test     # 36 backend tests
+cd backend && mvn test     # 46 backend tests
 npm run typecheck          # strict TypeScript
 npm run build              # production build
 ```
@@ -193,7 +198,12 @@ npm run build              # production build
 | `GET` `PATCH` | `/api/me` | Profile, target role, weekly goal |
 | `GET` | `/api/me/interviews` | Interview history |
 | `GET` | `/api/me/progress?tz=Asia/Kolkata` | Readiness, streak, weekly goal, trend |
-| `POST` | `/api/me/claim` | Attach guest interviews to the account |
+| `GET` | `/api/me/assessments` | Submitted mock tests |
+| `POST` | `/api/me/claim` | Attach guest interviews and tests to the account |
+| `GET` | `/api/assessments/sections` | Sections of the MCQ bank |
+| `POST` | `/api/assessments` | Start a timed mock test (the answer key stays on the server) |
+| `POST` | `/api/assessments/{id}/submit` | Mark the answer sheet |
+| `GET` | `/api/assessments/{id}` | The running paper, or the result and answer key |
 | `GET` | `/api/insights` | Anonymous community statistics |
 | `GET` | `/api/status` | Engine status; never exposes keys |
 
@@ -252,14 +262,16 @@ Without it, the app falls back to the in-browser interviewer.
 ```text
 backend/            Spring Boot API
   src/main/java/com/hirehearsal/
+    assessment/     Mock tests: MCQ bank, paper picker, marking and history
     coach/          Ora: prompts, LLM gateway with key rotation, heuristic coach, question bank
     interview/      Entities, service, controller, round planner, scorecard assembler
     insights/       Community aggregates      progress/  Personal readiness and streaks
     security/       JWT, CORS, rate limiting  user/      Accounts
     web/            RFC 9457 problem responses
 shared/             question-bank.json — questions, coaching copy and scoring lexicon
+                    mcq-bank.json — the mock-test MCQs with answers and explanations
 src/
-  app/              Routes: landing, start, room, scorecard, dashboard, library, login
+  app/              Routes: landing, start, room, scorecard, tests, dashboard, library, login
   components/       UI primitives, interview room, scorecard, dashboard, reactbits/
   lib/              api (remote + offline), engine (mirror of the Java coach), speech, storage
 docs/screenshots/   Images used in this README

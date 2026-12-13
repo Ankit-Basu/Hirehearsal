@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ApiError } from './api/client';
 import { remote } from './api/remote';
 import { claimableIds } from './history';
+import { claimableTestIds } from './test-history';
 import { KEYS, readJson, removeKey, writeJson, writeString, readString } from './storage';
 import type { UserView } from './types';
 
@@ -60,11 +61,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeString(KEYS.token, nextToken);
     writeJson(KEYS.user, profile);
 
-    // Interviews taken before signing in become part of the account's history.
+    // Interviews and tests taken before signing in become part of the account's history.
     const ids = claimableIds();
-    if (ids.length > 0) {
+    const testIds = claimableTestIds();
+    if (ids.length > 0 || testIds.length > 0) {
       try {
-        const result = await remote.claim(ids, nextToken);
+        const result = await remote.claim(ids, testIds, nextToken);
         setClaimed(result.claimed);
       } catch {
         setClaimed(0);
