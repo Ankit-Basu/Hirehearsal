@@ -27,6 +27,13 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/**
+ * Where the API lives. Empty means same origin, with `/api/*` proxied by Next.js (local development and
+ * Docker). A hosted deployment points the browser straight at the API, so the API sees each visitor's own
+ * address for rate limiting rather than the proxy's.
+ */
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, token, timeoutMs = 30_000, signal } = options;
   const controller = new AbortController();
@@ -37,7 +44,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(`${API_BASE}${path}`, {
       method,
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
