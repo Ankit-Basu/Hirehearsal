@@ -117,6 +117,7 @@ export function SetupWizard() {
       }
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- saved setup and URL params are read after mount so server and client HTML match
     setState(current => ({
       ...current,
       ...saved,

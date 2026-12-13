@@ -71,7 +71,6 @@ export function InterviewRoom({ id }: { id: string }) {
   // ── Load the interview and work out where it left off ──────────────
   useEffect(() => {
     let cancelled = false;
-    setPhase('loading');
 
     api
       .scorecard({ online, token }, id)
@@ -244,7 +243,9 @@ export function InterviewRoom({ id }: { id: string }) {
     [answer, beginAnswering, card, id, notify, online, phase, question, recognition, say, token],
   );
 
-  submitRef.current = submit;
+  useEffect(() => {
+    submitRef.current = submit;
+  }, [submit]);
 
   const requestHint = useCallback(async () => {
     if (!question || hintUsed) return;
@@ -276,7 +277,9 @@ export function InterviewRoom({ id }: { id: string }) {
 
   // Keyboard shortcuts, kept in refs so they never capture stale state.
   const handlers = useRef({ submit, requestHint, repeatQuestion, toggleMic });
-  handlers.current = { submit, requestHint, repeatQuestion, toggleMic };
+  useEffect(() => {
+    handlers.current = { submit, requestHint, repeatQuestion, toggleMic };
+  }, [submit, requestHint, repeatQuestion, toggleMic]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

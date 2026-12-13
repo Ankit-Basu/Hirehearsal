@@ -37,8 +37,23 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
+    remote
+      .status()
+      .then(next => {
+        if (cancelled) return;
+        setStatus(next);
+        setState('api');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStatus(null);
+        setState('offline');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const value = useMemo<EngineContextValue>(
     () => ({

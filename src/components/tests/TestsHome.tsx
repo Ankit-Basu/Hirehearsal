@@ -58,6 +58,7 @@ export function TestsHome() {
   useEffect(() => {
     const saved = readJson<Partial<Setup>>(KEYS.testSetup, {});
     const known = new Set(mcqBank.sections.map(section => section.id));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage is read after mount so server and client HTML match
     setSetup(current => ({
       ...current,
       ...saved,

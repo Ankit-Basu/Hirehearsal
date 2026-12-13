@@ -20,18 +20,17 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   const { state, status, mode } = useEngine();
   const { notify } = useToast();
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [profile, setProfile] = useState({ name: '', targetRole: '' });
+  const [profile, setProfile] = useState({ name: user?.name ?? '', targetRole: user?.targetRole ?? '' });
+  const [profileOf, setProfileOf] = useState(user);
+  if (user !== profileOf) {
+    setProfileOf(user);
+    if (user) setProfile({ name: user.name, targetRole: user.targetRole ?? '' });
+  }
 
   useEffect(() => {
     if (!open) return;
     void loadVoices().then(setVoices);
   }, [open]);
-
-  useEffect(() => {
-    if (user) {
-      setProfile({ name: user.name, targetRole: user.targetRole ?? '' });
-    }
-  }, [user]);
 
   const englishVoices = voices.filter(voice => voice.lang.toLowerCase().startsWith('en'));
 

@@ -10,6 +10,8 @@ const apiUrl = (
 ).replace(/\/$/, '');
 
 const nextConfig: NextConfig = {
+  // The Docker image ships Next's self-contained server; local `next start` keeps the default output.
+  output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   reactStrictMode: true,
   poweredByHeader: false,
   async rewrites() {

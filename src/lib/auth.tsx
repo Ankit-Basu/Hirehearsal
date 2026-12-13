@@ -31,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const saved = readString(KEYS.token);
     if (!saved) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage is read after mount so server and client HTML match
       setLoading(false);
       return;
     }

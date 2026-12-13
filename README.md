@@ -14,7 +14,10 @@ and the two things to fix next.
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Groq](https://img.shields.io/badge/LLM-Groq-F55036?style=flat-square)](https://groq.com/)
-[![Tests](https://img.shields.io/badge/tests-46_passing-6ff0c6?style=flat-square)](#testing)
+[![CI](https://github.com/Ankit-Basu/Hirehearsal/actions/workflows/ci.yml/badge.svg)](https://github.com/Ankit-Basu/Hirehearsal/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-63_passing-6ff0c6?style=flat-square)](#testing)
+[![Coverage](https://img.shields.io/badge/coverage-92%25_lines-6ff0c6?style=flat-square)](#testing)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
 <img src="docs/screenshots/landing.jpg" alt="Hirehearsal landing page" width="100%">
 
@@ -95,6 +98,7 @@ and depth**.
 │  assessment/ timed MCQ tests: McqBank picker, marking, negative marking       │
 │  progress/   readiness, streaks, weekly goal     insights/ community stats    │
 │  web/        RFC 9457 problem responses                                       │
+│  ops         Flyway migrations · Actuator probes · Micrometer/Prometheus      │
 │                                                                              │
 │  Spring Data JPA ──► H2 (dev, file) · PostgreSQL (prod)                       │
 └───────────────────────────────┬──────────────────────────────────────────────┘
@@ -120,6 +124,16 @@ one scored by the API.
 
 ### Design notes worth calling out
 
+- **The schema is versioned, not generated.** Flyway owns it (`db/migration/V1__…`, `V2__…`) and
+  Hibernate only runs `validate`, so an entity that drifts from the database fails at startup instead of
+  silently altering production tables. The same migrations run on H2 in development and PostgreSQL in
+  production, and a Testcontainers suite proves it against a real PostgreSQL 17.
+- **The LLM is observable.** Every provider call is timed as `hirehearsal.llm.requests`, tagged by outcome
+  (`success`, `rate_limited`, `key_rejected`, `provider_error`…), and free keys are a gauge, all exported
+  for Prometheus. Rate limiting and fallbacks show up on a dashboard rather than only in logs.
+- **The rate limiter cannot be dodged with a header.** Guests are keyed by the connection address; behind a
+  load balancer the container resolves the client from `X-Forwarded-For` only when it comes from a trusted
+  internal proxy.
 - **The database is never held open across an LLM call.** Each turn reads a snapshot in one short
   transaction, calls the coach with no transaction open, then writes in a second transaction guarded by
   the aggregate's `@Version`.
@@ -141,8 +155,9 @@ one scored by the API.
 | API | Java 17, Spring Boot 4.1, Spring Security (OAuth2 resource server, HS256 JWT), Spring Data JPA, Bean Validation, `RestClient` |
 | AI | Groq OpenAI-compatible chat completions, `openai/gpt-oss-120b` by default, JSON mode |
 | Data | H2 file database in development, PostgreSQL in production |
-| Ops | springdoc OpenAPI / Swagger UI, Actuator health probes, Docker, RFC 9457 problem details |
-| Tests | JUnit 5, AssertJ, MockMvc — 46 unit and integration tests |
+| Data migrations | Flyway (versioned SQL, Hibernate `validate`) |
+| Ops | springdoc OpenAPI / Swagger UI, Actuator health probes and build info, Micrometer + Prometheus, graceful shutdown, Docker Compose, GitHub Actions CI, RFC 9457 problem details |
+| Tests | JUnit 5, AssertJ, MockMvc, Testcontainers (PostgreSQL 17), JaCoCo — 63 tests, 92% line coverage |
 
 ## Running it locally
 
@@ -180,10 +195,15 @@ Open **http://localhost:3000**. In development, `/api/*` is proxied to `http://l
 ### Testing
 
 ```bash
-cd backend && mvn test     # 46 backend tests
+cd backend && mvn verify   # 63 backend tests + coverage report in target/site/jacoco/
 npm run typecheck          # strict TypeScript
+npm run lint               # ESLint, including the React hooks rules
 npm run build              # production build
 ```
+
+The PostgreSQL suite starts a real `postgres:17-alpine` with Testcontainers when Docker is running, and is
+skipped otherwise. CI runs everything on every push: backend tests on H2 and PostgreSQL with coverage,
+web lint/types/build, and both Docker images.
 
 ## API
 
@@ -245,6 +265,18 @@ and never sent to the browser.
 
 ## Deployment
 
+### The whole stack with Docker Compose
+
+```bash
+HIREHEARSAL_JWT_SECRET=$(openssl rand -base64 48) GROQ_API_KEYS=gsk_... docker compose up --build
+```
+
+This starts PostgreSQL 17, the API in the `prod` profile (Flyway migrates the empty database on first
+boot) and the web app on **http://localhost:3000** (`WEB_PORT` to change it). Leave out `GROQ_API_KEYS`
+to run on the rule-based coach.
+
+### Each service on its own
+
 ```bash
 docker build -f backend/Dockerfile -t hirehearsal-api .
 docker run -p 8085:8085 \
@@ -254,13 +286,19 @@ docker run -p 8085:8085 \
   hirehearsal-api
 ```
 
-Deploy the web app anywhere that runs Next.js and set `HIREHEARSAL_API_URL` to the API's public URL.
-Without it, the app falls back to the in-browser interviewer.
+Deploy the web app anywhere that runs Next.js and set `HIREHEARSAL_API_URL` to the API's public URL, or
+build its image with `docker build -f Dockerfile.web --build-arg HIREHEARSAL_API_URL=https://your-api .`.
+Without an API, the app falls back to the in-browser interviewer.
+
+In production the API exposes only `/actuator/health` and `/actuator/info`. To scrape metrics, set
+`MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,prometheus` on a network Prometheus can reach
+but the public cannot.
 
 ## Project layout
 
 ```text
 backend/            Spring Boot API
+  src/main/resources/db/migration/   Flyway migrations (V1 accounts and interviews, V2 mock tests)
   src/main/java/com/hirehearsal/
     assessment/     Mock tests: MCQ bank, paper picker, marking and history
     coach/          Ora: prompts, LLM gateway with key rotation, heuristic coach, question bank
@@ -275,6 +313,8 @@ src/
   components/       UI primitives, interview room, scorecard, dashboard, reactbits/
   lib/              api (remote + offline), engine (mirror of the Java coach), speech, storage
 docs/screenshots/   Images used in this README
+docker-compose.yml  PostgreSQL + API + web     Dockerfile.web  the web app image
+.github/workflows/  CI: tests, coverage, lint, build and Docker images
 ```
 
 ## Responsible AI

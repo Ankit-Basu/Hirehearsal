@@ -1,6 +1,9 @@
 package com.hirehearsal.coach.llm;
 
 import com.hirehearsal.config.HirehearsalProperties;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
@@ -21,6 +24,9 @@ import org.springframework.web.client.RestClientException;
 /**
  * Talks to any OpenAI-compatible chat completions API (Groq by default). Requests rotate through the key pool;
  * a 429 parks the key for its Retry-After window and a 401/403 parks it longer, then the next key is tried.
+ *
+ * <p>Every attempt is timed as {@code hirehearsal.llm.requests}, tagged with its outcome, and the pool's free keys
+ * are published as {@code hirehearsal.llm.keys.available}, so rate limiting and fallbacks show up on a dashboard.
  */
 @Component
 public class OpenAiCompatibleGateway implements LlmGateway {
@@ -32,10 +38,16 @@ public class OpenAiCompatibleGateway implements LlmGateway {
     private final HirehearsalProperties.Llm config;
     private final LlmKeyPool pool;
     private final RestClient client;
+    private final MeterRegistry meters;
 
-    public OpenAiCompatibleGateway(RestClient.Builder builder, HirehearsalProperties properties, Clock clock) {
+    public OpenAiCompatibleGateway(RestClient.Builder builder, HirehearsalProperties properties, Clock clock,
+                                   MeterRegistry meters) {
         this.config = properties.llm();
         this.pool = new LlmKeyPool(config.usableKeys(), clock);
+        this.meters = meters;
+        Gauge.builder("hirehearsal.llm.keys.available", pool, LlmKeyPool::available)
+                .description("LLM API keys not cooling down after a rate limit or rejection")
+                .register(meters);
 
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
@@ -76,10 +88,12 @@ public class OpenAiCompatibleGateway implements LlmGateway {
             Optional<String> key = pool.next();
             if (key.isEmpty()) {
                 log.warn("Every LLM key is cooling down; falling back to the offline coach.");
+                meters.counter("hirehearsal.llm.exhausted").increment();
                 return Optional.empty();
             }
             String fingerprint = LlmKeyPool.fingerprint(key.get());
             long started = System.nanoTime();
+            String outcome = "network_error";
             try {
                 Map<?, ?> response = client.post()
                         .uri("/chat/completions")
@@ -89,10 +103,14 @@ public class OpenAiCompatibleGateway implements LlmGateway {
                         .retrieve()
                         .body(Map.class);
                 Optional<String> content = extractContent(response);
+                outcome = content.isPresent() ? "success" : "empty_reply";
                 log.debug("LLM reply in {} ms via key {}", (System.nanoTime() - started) / 1_000_000, fingerprint);
                 return content;
             } catch (HttpStatusCodeException ex) {
                 int status = ex.getStatusCode().value();
+                outcome = status == 429 ? "rate_limited"
+                        : status == 401 || status == 403 ? "key_rejected"
+                        : status >= 500 ? "provider_error" : "request_rejected";
                 if (status == 429) {
                     Duration wait = retryAfter(ex);
                     pool.coolDown(key.get(), wait);
@@ -109,6 +127,13 @@ public class OpenAiCompatibleGateway implements LlmGateway {
             } catch (RestClientException ex) {
                 log.warn("LLM call failed: {}", ex.getMessage());
                 return Optional.empty();
+            } finally {
+                Timer.builder("hirehearsal.llm.requests")
+                        .description("Chat completion attempts against the LLM provider")
+                        .tag("outcome", outcome)
+                        .tag("model", config.model())
+                        .register(meters)
+                        .record(Duration.ofNanos(System.nanoTime() - started));
             }
         }
         return Optional.empty();

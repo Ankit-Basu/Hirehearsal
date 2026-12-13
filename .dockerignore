@@ -6,3 +6,7 @@ backend/data
 **/.env
 **/.env.*
 !**/.env.example
+docs
+*.pdf
+tsconfig.tsbuildinfo
+.claude

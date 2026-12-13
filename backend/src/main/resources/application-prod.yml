@@ -1,3 +1,8 @@
+server:
+  # Behind a load balancer, Tomcat takes the client address from X-Forwarded-For, but only when the request
+  # arrives from an internal proxy address. Clients cannot spoof it to escape the rate limiter.
+  forward-headers-strategy: native
+
 spring:
   datasource:
     # Point DATABASE_URL at PostgreSQL in production, e.g. jdbc:postgresql://host:5432/hirehearsal
@@ -12,3 +17,11 @@ hirehearsal:
   security:
     # No default in production: the app refuses to start without a real secret.
     jwt-secret: ${HIREHEARSAL_JWT_SECRET}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Metrics stay private in production; set MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,prometheus
+        # when the API sits behind a network your Prometheus can reach but the public cannot.
+        include: health,info

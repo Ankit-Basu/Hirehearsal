@@ -9,13 +9,21 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update
+      # The schema belongs to Flyway (db/migration); Hibernate only checks the entities match it.
+      ddl-auto: validate
+  flyway:
+    # A database created before migrations existed (by Hibernate's ddl-auto) already holds the V2 schema:
+    # adopt it as version 2 instead of failing. Empty databases still run every migration.
+    baseline-on-migrate: true
+    baseline-version: 2
   mvc:
     problemdetails:
       enabled: true
 
 server:
   port: ${PORT:8085}
+  # Finish in-flight requests (an LLM call can take seconds) before the container stops.
+  shutdown: graceful
 
 hirehearsal:
   llm:
@@ -51,8 +59,11 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+  info:
+    java:
+      enabled: true

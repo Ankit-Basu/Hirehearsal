@@ -12,8 +12,14 @@ export function useCountdown(seconds: number, running: boolean, onExpire: () => 
     onExpireRef.current = onExpire;
   }, [onExpire]);
 
-  useEffect(() => {
+  // A new duration restarts the count; adjusting during render avoids a stale frame.
+  const [countingFrom, setCountingFrom] = useState(seconds);
+  if (seconds !== countingFrom) {
+    setCountingFrom(seconds);
     setRemaining(seconds);
+  }
+
+  useEffect(() => {
     firedRef.current = false;
   }, [seconds]);
 

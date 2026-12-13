@@ -13,8 +13,12 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * In-memory token buckets per user (or per IP for guests). Protects the LLM keys from runaway clients. For a
- * multi-instance deployment this would move to a shared store such as Redis.
+ * In-memory token buckets per user (or per IP for guests). Protects the LLM keys and the database from runaway
+ * clients. For a multi-instance deployment this would move to a shared store such as Redis.
+ *
+ * <p>Guests are keyed by {@link HttpServletRequest#getRemoteAddr()}, never by a raw {@code X-Forwarded-For} header,
+ * which any client can set to dodge the limit. Behind a proxy, {@code server.forward-headers-strategy} makes the
+ * container resolve the real client address from trusted proxies only.
  */
 class RateLimitFilter extends OncePerRequestFilter {
 
@@ -33,7 +37,8 @@ class RateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         String path = request.getRequestURI();
-        return !(path.startsWith("/api/interviews") || path.startsWith("/api/auth/"));
+        return !(path.startsWith("/api/interviews") || path.startsWith("/api/assessments")
+                || path.startsWith("/api/auth/"));
     }
 
     @Override
@@ -64,10 +69,6 @@ class RateLimitFilter extends OncePerRequestFilter {
         String userId = CurrentUser.id();
         if (userId != null) {
             return "user:" + userId;
-        }
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return "ip:" + forwarded.split(",")[0].trim();
         }
         return "ip:" + request.getRemoteAddr();
     }

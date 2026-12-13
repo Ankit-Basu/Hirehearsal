@@ -1,0 +1,53 @@
+# The whole stack: PostgreSQL, the Spring Boot API (prod profile) and the Next.js web app.
+#
+#   HIREHEARSAL_JWT_SECRET=$(openssl rand -base64 48) docker compose up --build
+#
+# Then open http://localhost:3000. Add GROQ_API_KEYS to use the AI interviewer; without it Ora uses the
+# rule-based coach. Put these variables in a .env file next to this one to avoid typing them each time.
+name: hirehearsal
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hirehearsal
+      POSTGRES_USER: hirehearsal
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-hirehearsal}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hirehearsal -d hirehearsal"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/hirehearsal
+      DATABASE_USERNAME: hirehearsal
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-hirehearsal}
+      HIREHEARSAL_JWT_SECRET: ${HIREHEARSAL_JWT_SECRET:?Set HIREHEARSAL_JWT_SECRET to 32+ random bytes}
+      GROQ_API_KEYS: ${GROQ_API_KEYS:-}
+      HIREHEARSAL_CORS_ORIGINS: ${HIREHEARSAL_CORS_ORIGINS:-http://localhost:*}
+    ports:
+      - "${API_PORT:-8085}:8085"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        HIREHEARSAL_API_URL: http://api:8085
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  db-data:

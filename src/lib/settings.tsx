@@ -42,6 +42,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   // Read after mount so the server and first client render agree.
   useEffect(() => {
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage is read after mount so server and client HTML match
     setSettings({ ...DEFAULTS, ...readJson<Partial<Settings>>(KEYS.settings, {}) });
     setLoaded(true);
   }, []);
